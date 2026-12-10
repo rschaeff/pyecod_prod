@@ -13,14 +13,23 @@
 
 # Canonical version used when none is specified.
 #
-# Flipped v294.2 -> v295.2 on 2026-08-27, once the v295.2 release was complete end to
+# Flipped v295.2 -> v296 on 2026-12-10, once v296 (Q4 2026 PDB batch + Pfam 39.0,
+# including the 13,140 propagated domains of 2026-11-10) was complete end to end: bulk
+# files and reference CSVs regenerated 2026-12-03, BLAST + foldseek databases rebuilt,
+# production synced (prod domain count 2,961,308 equals domains.txt exactly) and the
+# ecod.latest.* distributables flipped to v296.
+#
+# v295.2 remains in the registry and is still selectable by name; nothing about it
+# changed. Pin explicitly if you need to reproduce a v295.2-era run.
+#
+# Earlier: flipped v294.2 -> v295.2 on 2026-08-27, once the v295.2 release was complete end to
 # end: bulk files regenerated, BLAST + foldseek databases built, mini reference CSVs
 # generated, and production synced to match (prod domain count equals domains.txt
 # exactly). v295.2 is the NAR 2027 paper release.
 #
 # v294.2 remains in the registry and is still selectable by name; nothing about it
 # changed. Pin explicitly if you need to reproduce a v294.2-era run.
-default: v295.2
+default: v296
 
 # Aliases → canonical version key (back-compat for the develop291 string).
 aliases:
@@ -109,23 +118,28 @@ versions:
   v296:
     # Q4 2026 PDB batch + Pfam 39.0. Bulk files and reference CSVs regenerated
     # 2026-10-30 after the Q4 seqid remap (4,168 Q4 domains moved from modeled-ordinal
-    # to construct numbering; 2,078 F-groups reclustered). See v296/README.md.
+    # to construct numbering; 2,078 F-groups reclustered), and again 2026-12-03 to add
+    # the 13,140 propagated domains of 2026-11-10 (1,873 F-groups reclustered).
+    # See v296/README.md.
     summary_suffix: develop291
-    # BLAST DBs: ecod100 rebuilt 2026-10-30 after the remap (2,947,839 domain
-    # sequences). chainwise100 built 2026-10-28 from protein sequences (889,875 chains,
-    # withdrawn entries excluded) and unaffected by the remap.
+    # BLAST DBs: both rebuilt 2026-12-03 with the propagated domains: ecod100 2,960,972
+    # domain sequences; chainwise100 899,416 chains (from protein sequences, withdrawn
+    # entries excluded).
     blast_chain_db: /data/ecod/database_versions/v296/blast/chainwise100.v296
     blast_domain_db: /data/ecod/database_versions/v296/blast/ecod100.v296
     # HHsearch: REBUILT, not carried forward (v295.2's carry-forward note asked for a
     # re-measure). 35,507 F-group profiles: 31,913 reused from v295 where the seed is
     # still a live member with the same sequence, 3,594 new, remapped F-groups rebuilt.
+    # Unchanged by the 2026-12-03 rebuild: every F-group still covered, none new, every
+    # seed still a live member with an identical sequence.
     hhsearch_db: /data/ecod/database_versions/v296/hhsuite_db/db/ecod_v296_Fgroup
     domains_txt: /data/ecod/database_versions/v296/bulk_files/ecod.v296.domains.txt
     range_cache: null  # not needed; mini reference CSVs are generated below
     family_lookup: /data/ecod/database_versions/v296/domain_family_lookup.tsv
     classification_lookup: /data/ecod/database_versions/v296/domain_classification_lookup.tsv
     # pyecod_mini reference CSVs (v296/scripts/generate_reference_artifacts.py, from the
-    # stripped domains.txt): 2,948,175 domains; protein_lengths 889,875 chains.
+    # stripped domains.txt), regenerated 2026-12-03: 2,961,308 domains; protein_lengths
+    # 899,416 chains.
     domain_definitions_csv: /data/ecod/database_versions/v296/reference/domain_definitions.csv
     domain_lengths_csv: /data/ecod/database_versions/v296/reference/domain_lengths.csv
     protein_lengths_csv: /data/ecod/database_versions/v296/reference/protein_lengths.csv
