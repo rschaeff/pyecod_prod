@@ -229,11 +229,25 @@ class ClusterPropagator:
                 SELECT
                     d.id, d.domain_id, d.ecod_uid, d.range_definition,
                     d.is_discontinuous, d.classification_confidence, d.representative_domain_id,
-                    fa.f_group_id, fa.t_group_id, fa.h_group_id, fa.x_group_id,
+                    fa.f_group_id,
+                    COALESCE(fa.t_group_id, tg.t_group_id),
+                    COALESCE(fa.h_group_id, tg.h_group_id),
+                    COALESCE(fa.x_group_id, tg.x_group_id),
                     fa.representative_domain_ecod_uid
                 FROM ecod_commons.domains d
                 JOIN ecod_commons.proteins p ON d.protein_id = p.id
                 LEFT JOIN ecod_commons.f_group_assignments fa ON d.id = fa.domain_id
+                -- A T-group-only domain has no f_group_assignments row; without this
+                -- its classification was lost and members got domains with none.
+                -- f_group_assignments wins when both exist; a domain can hold several
+                -- t-only rows, so take the newest.
+                LEFT JOIN LATERAL (
+                    SELECT t.t_group_id, t.h_group_id, t.x_group_id
+                      FROM ecod_commons.t_group_only_assignments t
+                     WHERE t.domain_id = d.id
+                     ORDER BY t.assignment_date DESC NULLS LAST, t.id DESC
+                     LIMIT 1
+                ) tg ON true
                 WHERE LOWER(p.pdb_id) = LOWER(%s)
                 AND p.chain_id = %s
                 AND d.domain_version = %s
@@ -407,6 +421,35 @@ class ClusterPropagator:
             raise ValueError(
                 f"{len(member_ranges)} member ranges for {len(rep_domains)} rep domains")
 
+        # Backstop: a representative carrying a malformed f_group_id must not
+        # propagate it to every cluster member. This is how 26 of the 51 bad
+        # rows in repair item 5 arose -- inheritance faithfully copying a bad
+        # value. Such a domain falls back to its t_group below.
+        rep_f_groups = [
+            clean_f_group(
+                d['f_group'],
+                context=f"cluster member {member_pdb_id}_{member_chain_id} of rep {d['ecod_uid']}",
+                log=logger,
+            )
+            for d in rep_domains
+        ]
+        # Never write a domain with no classification (q2_2026_v294 left 7 such
+        # rows: EPP accessions in f_group_id and no t_group). All-or-nothing, like
+        # range mapping: the member gets no domains.
+        unclassified = [d['ecod_uid'] for d, f in zip(rep_domains, rep_f_groups)
+                        if not f and not d['t_group']]
+        if unclassified:
+            return PropagationResult(
+                member_pdb_id=member_pdb_id,
+                member_chain_id=member_chain_id,
+                representative_pdb_id="",
+                representative_chain_id="",
+                tier=tier,
+                success=False,
+                error=f"rep domain(s) {unclassified} have no usable F- or T-group",
+                message="Failed: representative domain has no classification",
+            )
+
         if self.dry_run:
             return PropagationResult(
                 member_pdb_id=member_pdb_id,
@@ -465,8 +508,8 @@ class ClusterPropagator:
 
             domains_created = 0
 
-            for i, (rep_domain, (member_range, member_pdb_range)) in enumerate(
-                zip(rep_domains, member_ranges), 1
+            for i, (rep_domain, rep_f_group, (member_range, member_pdb_range)) in enumerate(
+                zip(rep_domains, rep_f_groups, member_ranges), 1
             ):
                 # Generate domain ID for member
                 # Replace the representative's PDB/chain with member's.
@@ -500,16 +543,6 @@ class ClusterPropagator:
                 ))
 
                 domain_db_id = cursor.fetchone()[0]
-
-                # Backstop: a representative carrying a malformed f_group_id must not
-                # propagate it to every cluster member. This is how 26 of the 51 bad
-                # rows in repair item 5 arose -- inheritance faithfully copying a bad
-                # value. Falls through to the t_group branch below.
-                rep_f_group = clean_f_group(
-                    rep_domain['f_group'],
-                    context=f"cluster member {member_domain_id} of rep {rep_domain['ecod_uid']}",
-                    log=logger,
-                )
 
                 # Insert F-group assignment
                 if rep_f_group:
